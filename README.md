@@ -1,5 +1,5 @@
 
-SunCalc
+SunCalc3
 =======
 [![Maintenance](https://img.shields.io/badge/Maintained%3F-yes-green.svg)](https://github.com/hypnos3/suncalc3/graphs/commit-activity)
 [![npm version](https://badge.fury.io/js/suncalc3.svg)](https://badge.fury.io/js/suncalc3)
@@ -8,24 +8,25 @@ SunCalc
 [![NPM](https://nodei.co/npm/suncalc3.png)](https://nodei.co/npm/suncalc3/)
 
 
-SunCalc is a tiny BSD-licensed JavaScript library for calculating sun position,
-sunlight phases (times for sunrise, sunset, dusk, etc.),
-moon position and lunar phase for the given location and time,
-created by [Vladimir Agafonkin](http://agafonkin.com/en) ([@mourner](https://github.com/mourner))
-as a part of the [SunCalc.net project](http://suncalc.net).
-This version is reworked and enhanced by [@hypnos3](https://github.com/hypnos3). The output of the function is changed in the most times to objects with enhanced properies.
+SunCalc3 is an enhanced fork of [SunCalc](https://github.com/mourner/suncalc),
+the BSD-licensed JavaScript library created by [Vladimir Agafonkin](http://agafonkin.com/en)
+([@mourner](https://github.com/mourner)) as part of the [SunCalc.net project](http://suncalc.net),
+and reworked and enhanced by [@hypnos3](https://github.com/hypnos3).
+It calculates sun position, sunlight phases, moon position, and lunar phase for a given location and time.
+SunCalc3 extends the original API with additional sunlight-time calculations, richer result objects,
+and TypeScript definitions.
 
 Most calculations are based on the formulas given in the excellent Astronomy Answers articles
 about [position of the sun](http://aa.quae.nl/en/reken/zonpositie.html)
 and [the planets](http://aa.quae.nl/en/reken/hemelpositie.html).
-You can read about different twilight phases calculated by SunCalc
+You can read about different twilight phases calculated by SunCalc3
 in the [Twilight article on Wikipedia](http://en.wikipedia.org/wiki/Twilight).
 
-## table of contents
+## Table of contents
 
-- [SunCalc](#suncalc)
+- [SunCalc3](#suncalc3)
 	- [table of contents](#table-of-contents)
-	- [changed in this library](#changed-in-this-library)
+	- [Differences from the original SunCalc](#differences-from-the-original-suncalc)
 	- [Usage example](#usage-example)
 	- [Reference](#reference)
 		- [Sunlight times](#sunlight-times)
@@ -39,67 +40,60 @@ in the [Twilight article on Wikipedia](http://en.wikipedia.org/wiki/Twilight).
 	- [Moon illumination, position and zenith angle](#moon-illumination-position-and-zenith-angle)
 		- [Moon rise and set times](#moon-rise-and-set-times)
 		- [Moon transit](#moon-transit)
-	- [Changelog](#changelog)
-			- [2.0.5 &mdash; April 04, 2022](#205--april-04-2022)
-			- [2.0.4 &mdash; April 04, 2022](#204--april-04-2022)
-			- [2.0.2 &mdash; March 29, 2022](#202--march-29-2022)
-			- [2.0.1 &mdash; March 13, 2022](#201--march-13-2022)
-			- [2.0.0 &mdash; March 13, 2022](#200--march-13-2022)
-			- [1.8.0 &mdash; Dec 22, 2016](#180--dec-22-2016)
-			- [1.7.0 &mdash; Nov 11, 2015](#170--nov-11-2015)
-			- [1.6.0 &mdash; Oct 27, 2014](#160--oct-27-2014)
-			- [1.5.1 &mdash; May 16, 2014](#151--may-16-2014)
-			- [1.4.0 &mdash; Apr 10, 2014](#140--apr-10-2014)
-			- [1.3.0 &mdash; Feb 21, 2014](#130--feb-21-2014)
-			- [1.2.0 &mdash; Mar 07, 2013](#120--mar-07-2013)
-			- [1.1.0 &mdash; Mar 06, 2013](#110--mar-06-2013)
-			- [1.0.0 &mdash; Dec 07, 2011](#100--dec-07-2011)
-			- [0.0.0 &mdash; Aug 25, 2011](#000--aug-25-2011)
+	- [Changelog](CHANGELOG.md)
 
-## changed in this library
+## Differences from the original SunCalc
 
-| function names of original SunCalc  | changes in this library   |
-|-------------------------------------|---------------------------|
-| SunCalc.getTimes                    | SunCalc.getSunTimes       |
+SunCalc3 is not a drop-in replacement for the original SunCalc API. The main differences are:
 
-| name of the manes of original SunCalc  | changes in this library   |
-|----------------------------------------|---------------------------|
-| sunrise                                | sunriseEnd                |
-| sunset                                 | sunsetStart               |
-| dawn                                   | civilDawn                 |
-| dusk                                   | civilDusk                 |
-| night                                  | astronomicalDusk          |
-| nightEnd                               | astronomicalDawn          |
-| goldenHour                             | goldenHourDuskStart       |
-| goldenHourEnd                          | goldenHourDawnEnd         |
+| Original SunCalc | SunCalc3 |
+| --- | --- |
+| `SunCalc.getTimes(date, lat, lng, height)` | `SunCalc.getSunTimes(date, lat, lng, height, addDeprecated, inUTC)` |
+| `sunrise`, `sunset`, `dawn`, `dusk`, `night`, `nightEnd`, `goldenHour`, `goldenHourEnd` | `sunriseStart`, `sunsetEnd`, `civilDawn`, `civilDusk`, `astronomicalDusk`, `astronomicalDawn`, `goldenHourDuskStart`, `goldenHourDawnEnd` |
+| Sunlight-time properties are `Date` values, or `null` when an event does not occur | Sunlight-time properties are objects with a `value` and a `valid` flag |
+| `azimuth` and `altitude` are in radians; azimuth is measured from south to west | `azimuth` and `altitude` are in radians; azimuth is measured from south to west |
 
-Additional are the output of the function is changed in the most times to objects with more properies. Also JSDOC is added ans type script definitions.
+Legacy time names are omitted by default. Pass `true` as the fifth argument to
+`getSunTimes` (`addDeprecated`) to include the deprecated names for compatibility.
+SunCalc3 also provides additional sunlight-time events and helpers for custom times
+and solar-time calculations. API details and TypeScript definitions are documented below.
 
 ## Usage example
 
 ```javascript
-// get today's sunlight times for London
-let times = SunCalc.getSunTimes(new Date(), 51.5, -0.1);
+// Get today's sunlight times for London
+const times = SunCalc.getSunTimes(new Date(), 51.5, -0.1);
 
-// format sunrise time from the Date object
-let sunriseStr = times.sunriseStart.getHours() + ':' + times.sunrise.getMinutes();
+// The time is available as a Date in the result's value property
+const sunrise = times.sunriseStart.value;
+const sunriseStr = sunrise.getHours() + ':' + sunrise.getMinutes();
 
-// get position of the sun (azimuth and altitude) at today's sunrise
-let sunrisePos = SunCalc.getPosition(times.sunrise, 51.5, -0.1);
+// Get the sun's position at sunrise
+const sunrisePos = SunCalc.getPosition(sunrise, 51.5, -0.1);
 
-// get sunrise azimuth in degrees
-let sunriseAzimuth = sunrisePos.azimuth * 180 / Math.PI;
+// Get sunrise azimuth in degrees
+const sunriseAzimuth = sunrisePos.azimuth * 180 / Math.PI;
 ```
 
-SunCalc is also available as an NPM package:
+SunCalc3 is also available as an npm package:
 
 ```bash
 $ npm install suncalc3
 ```
 
 ```js
-let SunCalc = require('suncalc3');
+const SunCalc = require('suncalc3');
 ```
+
+## Testing
+
+Dependabot auto-merge requires a merge queue on `master` with all three
+`test` matrix checks required. Configure the queue's merge method as squash.
+The queue tests each merge group against the current base before merging.
+
+Run `npm ci` followed by `npm run coverage` to enforce at least 80% statement,
+branch, function, and line coverage for `suncalc.js`. CI runs this check on
+Node.js 22, 24, and 26.
 
 ## Reference
 
@@ -188,7 +182,7 @@ These properties contains the sun times for these given times:
 
 SunBH is the angle of the sun below the horizon
 
-If `addDeprecated` is `true`, the object will have additional objects, with the same properties as other properties. This is to have backwards compatibility to original suncalc library.
+If `addDeprecated` is `true`, the object will include aliases for deprecated time names. The result values still use SunCalc3's object format.
 
 | Property            | will equal to                                                            |
 | ------------------- | ------------------------------------------------------------------------ |
@@ -548,74 +542,3 @@ Returns an object with the following properties:
  * @property {Date|NaN} invert - the inverted moon transit date
  */
 ```
-
-## Changelog
-
-#### 2.0.5 &mdash; April 04, 2022
-- function `SunCalc.addTime(...)` removes all items from `SunCalc.timesDeprecated` array where the new rise or set name matches the `alternameName`.
-
-#### 2.0.4 &mdash; April 04, 2022
-- added `SunCalc.addDeprecatedTimeName(...)` function
-- renamed `SunCalc.timesAlternate` array to `SunCalc.timesDeprecated`
-- added validation to function `addTime`
-
-#### 2.0.2 &mdash; March 29, 2022
-- type definitions update
-
-#### 2.0.1 &mdash; March 13, 2022
-
-- added type definitions
-
-#### 2.0.0 &mdash; March 13, 2022
-
-- published as suncalc3 after this library was used by my own with various changes to the original one
-- added getSolarTime and moonTransit
-
-#### 1.8.0 &mdash; Dec 22, 2016
-
-- Improved precision of moonrise/moonset calculations.
-- Added `parallacticAngle` calculation to `getMoonPosition`.
-- Default to today's date in `getMoonIllumination`.
-- Fixed incompatibility when using Browserify/Webpack together with a global AMD loader.
-
-#### 1.7.0 &mdash; Nov 11, 2015
-
-- Added `inUTC` argument to `getMoonTimes`.
-
-#### 1.6.0 &mdash; Oct 27, 2014
-
-- Added `SunCalc.getMoonTimes` for calculating moon rise and set times.
-
-#### 1.5.1 &mdash; May 16, 2014
-
-- Exposed `SunCalc.times` property with defined daylight times.
-- Slightly improved `SunCalc.getTimes` performance.
-
-#### 1.4.0 &mdash; Apr 10, 2014
-
-- Added `phase` to `SunCalc.getMoonIllumination` results (moon phase).
-- Switched from mocha to tape for tests.
-
-#### 1.3.0 &mdash; Feb 21, 2014
-
-- Added `SunCalc.getMoonIllumination` (in place of `getMoonFraction`) that returns an object with `fraction` and `angle`
-(angle of illuminated limb of the moon).
-
-#### 1.2.0 &mdash; Mar 07, 2013
-
-- Added `SunCalc.getMoonFraction` function that returns illuminated fraction of the moon.
-
-#### 1.1.0 &mdash; Mar 06, 2013
-
-- Added `SunCalc.getMoonPosition` function.
-- Added nadir (darkest time of the day, middle of the night).
-- Added tests.
-
-#### 1.0.0 &mdash; Dec 07, 2011
-
-- Published to NPM.
-- Added `SunCalc.addTime` function.
-
-#### 0.0.0 &mdash; Aug 25, 2011
-
-- First commit.

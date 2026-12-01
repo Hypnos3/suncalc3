@@ -193,3 +193,117 @@ t.test('getSolarTime returns the solar time', t => {
 
     t.end();
 });
+
+t.test('solar calculations reject missing coordinates and angles', t => {
+    t.throws(() => SunCalc.getPosition(date, NaN, lng), /latitude missing/);
+    t.throws(() => SunCalc.getPosition(date, lat, NaN), /longitude missing/);
+    t.throws(() => SunCalc.getSunTimes(date, NaN, lng), /latitude missing/);
+    t.throws(() => SunCalc.getSunTimes(date, lat, NaN), /longitude missing/);
+    t.throws(() => SunCalc.getSunTime(date, NaN, lng, 0), /latitude missing/);
+    t.throws(() => SunCalc.getSunTime(date, lat, NaN, 0), /longitude missing/);
+    t.throws(() => SunCalc.getSunTime(date, lat, lng, NaN), /elevationAngle missing/);
+    t.throws(() => SunCalc.getSunTimeByAzimuth(date, lat, lng, NaN), /azimuth missing/);
+    t.throws(() => SunCalc.getSunTimeByAzimuth(date, NaN, lng, 0), /latitude missing/);
+    t.throws(() => SunCalc.getSunTimeByAzimuth(date, lat, NaN, 0), /longitude missing/);
+    t.end();
+});
+
+t.test('custom sun times and deprecated aliases are validated and returned', t => {
+    const originalTimes = SunCalc.times.slice();
+    const originalAliases = SunCalc.timesDeprecated.slice();
+    try {
+        t.notOk(SunCalc.addTime(0, '', 'customSet'), 'rejects missing name');
+        t.notOk(SunCalc.addTime(0, '1invalid', 'customSet'), 'rejects invalid name');
+        t.notOk(SunCalc.addTime(0, 'sunriseStart', 'customSet'), 'rejects existing rise name');
+        t.notOk(SunCalc.addTime(0, 'customRise', 'sunsetEnd'), 'rejects existing set name');
+        t.notOk(SunCalc.addDeprecatedTimeName('', 'sunriseStart'), 'rejects missing alias');
+        t.notOk(SunCalc.addDeprecatedTimeName('bad-name', 'sunriseStart'), 'rejects invalid alias');
+        t.notOk(SunCalc.addDeprecatedTimeName('sunsetEnd', 'sunriseStart'), 'rejects existing time name');
+        t.notOk(SunCalc.addDeprecatedTimeName('customAlias', 'notATime'), 'rejects missing original');
+        t.ok(SunCalc.addDeprecatedTimeName('customAlias', 'sunriseStart'), 'adds alias');
+        const times = SunCalc.getSunTimes(date, lat, lng, 0, true, true);
+        t.equal(times.customAlias.value.getTime(), times.sunriseStart.value.getTime(), 'alias has same time');
+        t.equal(times.customAlias.deprecated, true, 'alias is marked deprecated');
+        t.ok(SunCalc.addTime(-Math.PI / 6, 'customAlias', 'customSet', 1, 2, false), 'adds radians time');
+        t.notOk(SunCalc.timesDeprecated.some(alias => alias[0] === 'customAlias'), 'removes conflicting alias');
+        const custom = SunCalc.getSunTimes(date, lat, lng, 0, false, true);
+        t.ok(near(custom.customAlias.elevation, -30, 1e-10), 'converts angle to degrees');
+        t.equal(custom.customSet.elevation, custom.customAlias.elevation, 'uses same angle for set');
+        t.equal(custom.customAlias.valid, true, 'custom rise is valid');
+    } finally {
+        SunCalc.times.splice(0, SunCalc.times.length, ...originalTimes);
+        SunCalc.timesDeprecated.splice(0, SunCalc.timesDeprecated.length, ...originalAliases);
+    }
+    t.end();
+});
+
+t.test('polar sun times mark unavailable events invalid', t => {
+    const polar = SunCalc.getSunTimes(new Date('2013-06-21T00:00:00Z'), 80, 0, 0, false, true);
+    const single = SunCalc.getSunTime(new Date('2013-06-21T00:00:00Z'), 80, 0, 0, 0, false, true);
+    t.equal(polar.sunriseStart.valid, false);
+    t.equal(polar.sunsetEnd.valid, false);
+    t.equal(single.rise.valid, false);
+    t.equal(single.set.valid, false);
+    t.end();
+});
+
+t.test('sun time by azimuth accepts radians and degrees', t => {
+    const angle = 1;
+    const radians = SunCalc.getSunTimeByAzimuth(date, lat, lng, angle);
+    const degrees = SunCalc.getSunTimeByAzimuth(date, lat, lng, angle * 180 / Math.PI, true);
+    t.equal(degrees.getTime(), radians.getTime());
+    t.ok(near(SunCalc.getPosition(radians, lat, lng).azimuth, angle, 0.0001), 'result reaches requested azimuth');
+    t.deepEqual(SunCalc.getPosition(date.getTime(), lat, lng), SunCalc.getPosition(date, lat, lng));
+    t.end();
+});
+
+t.test('moon calculations validate coordinates and combine position and illumination', t => {
+    t.throws(() => SunCalc.getMoonPosition(date, NaN, lng), /latitude missing/);
+    t.throws(() => SunCalc.getMoonPosition(date, lat, NaN), /longitude missing/);
+    t.throws(() => SunCalc.getMoonTimes(date, NaN, lng), /latitude missing/);
+    t.throws(() => SunCalc.getMoonTimes(date, lat, NaN), /longitude missing/);
+    const data = SunCalc.getMoonData(date, lat, lng);
+    const position = SunCalc.getMoonPosition(date.getTime(), lat, lng);
+    const illumination = SunCalc.getMoonIllumination(date.getTime());
+    t.equal(data.azimuth, position.azimuth);
+    t.deepEqual(data.illumination, illumination);
+    t.equal(data.zenithAngle, illumination.angle - position.parallacticAngle);
+    t.end();
+});
+
+t.test('moon illumination reports the next phase before and after the reference epoch', t => {
+    const fixtures = [
+        ['1990-01-01T00:00:00Z', 'firstQuarter'],
+        ['2013-03-05T00:00:00Z', 'newMoon'],
+        ['2013-03-26T00:00:00Z', 'fullMoon']
+    ];
+    for (const [input, type] of fixtures) {
+        const instant = new Date(input);
+        const next = SunCalc.getMoonIllumination(instant).next;
+        t.equal(next.type, type);
+        t.equal(next.value, next[type].value);
+        t.ok(next.value > instant.getTime(), 'next phase is in the future');
+    }
+    t.end();
+});
+
+t.test('moon times report when the moon remains above or below the horizon', t => {
+    const above = SunCalc.getMoonTimes(new Date('2013-03-04T00:00:00Z'), 80, 0, true);
+    const below = SunCalc.getMoonTimes(new Date('2013-06-21T00:00:00Z'), 80, 0, true);
+    t.ok(Number.isNaN(above.rise) && Number.isNaN(above.set));
+    t.equal(above.alwaysUp, true);
+    t.equal(above.alwaysDown, false);
+    t.ok(Number.isNaN(below.rise) && Number.isNaN(below.set));
+    t.equal(below.alwaysUp, false);
+    t.equal(below.alwaysDown, true);
+    t.end();
+});
+
+t.test('moon transit returns midpoint when rise follows set', t => {
+    const rise = new Date('2013-03-04T18:00:00Z');
+    const set = new Date('2013-03-04T06:00:00Z');
+    const transit = SunCalc.moonTransit(rise, set, lat, lng);
+    t.equal(transit.invert.toISOString(), '2013-03-04T12:00:00.000Z');
+    t.deepEqual(SunCalc.moonTransit(0, 0, lat, lng), {main: null, invert: null});
+    t.end();
+});

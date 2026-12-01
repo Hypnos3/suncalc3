@@ -1,0 +1,103 @@
+name: Dependabot auto-merge
+
+on:
+  workflow_run:
+    workflows: [Test]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  enqueue:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      startsWith(github.event.workflow_run.path, '.github/workflows/test.yml') &&
+      github.event.workflow_run.head_repository.id == github.repository_id
+    runs-on: ubuntu-latest
+    steps:
+    - name: Find the tested Dependabot pull request
+      id: pr
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        HEAD_REF: ${{ github.event.workflow_run.head_branch }}
+        HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      run: |
+        set -euo pipefail
+        owner=${GITHUB_REPOSITORY%%/*}
+        for attempt in 1 2 3 4; do
+          if prs=$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+              -f state=open -f "head=$owner:$HEAD_REF" -f base=master -F per_page=100); then
+            break
+          fi
+          if [[ "$attempt" == 4 ]]; then
+            echo "::error::Failed to fetch pull requests after $attempt attempts"
+            exit 1
+          fi
+          sleep $((attempt * 5))
+        done
+        pr=$(jq -c --arg sha "$HEAD_SHA" '
+          [.[] | select(.head.sha == $sha and .user.login == "dependabot[bot]" and .draft == false)]
+          | if length == 1 then .[0] else empty end
+        ' <<< "$prs")
+        if [[ -z "$pr" ]]; then
+          echo "No open Dependabot pull request matches the tested commit."
+          exit 0
+        fi
+        jq -n --argjson pr "$pr" '{pull_request: $pr}' > "$RUNNER_TEMP/dependabot-event.json"
+        echo "found=true" >> "$GITHUB_OUTPUT"
+        echo "id=$(jq -r '.node_id' <<< "$pr")" >> "$GITHUB_OUTPUT"
+        echo "head_sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+
+    - name: Fetch Dependabot metadata
+      if: steps.pr.outputs.found == 'true'
+      id: metadata
+      uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3
+      env:
+        GITHUB_EVENT_PATH: ${{ runner.temp }}/dependabot-event.json
+      with:
+        github-token: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Enqueue non-major updates
+      if: >-
+        steps.pr.outputs.found == 'true' &&
+        contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'), steps.metadata.outputs.update-type)
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        PR_ID: ${{ steps.pr.outputs.id }}
+        HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
+      run: |
+        set -euo pipefail
+        for attempt in 1 2 3 4; do
+          if entry_id=$(gh api graphql \
+              -f query='mutation($id: ID!, $head: GitObjectID!) {
+                enqueuePullRequest(input: {pullRequestId: $id, expectedHeadOid: $head}) {
+                  mergeQueueEntry { id }
+                }
+              }' \
+              -f id="$PR_ID" -f head="$HEAD_SHA" \
+              --jq '.data.enqueuePullRequest.mergeQueueEntry.id // empty') &&
+              [[ -n "$entry_id" ]]; then
+            exit 0
+          fi
+          if status=$(gh api graphql \
+              -f query='query($id: ID!) {
+                node(id: $id) {
+                  ... on PullRequest { headRefOid mergeQueueEntry { id } }
+                }
+              }' -f id="$PR_ID"); then
+            if jq -e --arg head "$HEAD_SHA" \
+                '.data.node.headRefOid == $head and .data.node.mergeQueueEntry.id != null' \
+                <<< "$status" > /dev/null; then
+              echo "Pull request is already in the merge queue."
+              exit 0
+            fi
+          fi
+          if [[ "$attempt" == 4 ]]; then
+            echo "::error::Failed to enqueue the pull request after $attempt attempts"
+            exit 1
+          fi
+          sleep $((attempt * 5))
+        done
