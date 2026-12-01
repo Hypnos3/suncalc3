@@ -46,6 +46,12 @@
     "tape": "^5.5.2",
     "typescript": "^4.6.3"
   },
+  "overrides": {
+    "test-exclude": {
+      "glob": "^14.0.6",
+      "minimatch": "^11.0.5"
+    }
+  },
   "files": [
     "suncalc.js",
     "suncalc.d.ts",
