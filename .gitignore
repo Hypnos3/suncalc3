@@ -3,7 +3,6 @@ node_modules/
 node_modules/*
 coverage/
 Thumbs.db
-package-lock.json
 dev_*
 Backup/
 Backup/*

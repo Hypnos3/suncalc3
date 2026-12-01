@@ -48,7 +48,8 @@
   },
   "files": [
     "suncalc.js",
-    "suncalc.d.ts"
+    "suncalc.d.ts",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "pretest": "eslint suncalc.js test.js",

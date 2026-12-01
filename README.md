@@ -87,6 +87,10 @@ const SunCalc = require('suncalc3');
 
 ## Testing
 
+Dependabot auto-merge requires a merge queue on `master` with all three
+`test` matrix checks required. Configure the queue's merge method as squash.
+The queue tests each merge group against the current base before merging.
+
 Run `npm ci` followed by `npm run coverage` to enforce at least 80% statement,
 branch, function, and line coverage for `suncalc.js`. CI runs this check on
 Node.js 22, 24, and 26.
