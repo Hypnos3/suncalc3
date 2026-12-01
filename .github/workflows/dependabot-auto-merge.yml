@@ -21,6 +21,7 @@ jobs:
         github-token: ${{ secrets.GITHUB_TOKEN }}
 
     - name: Wait for tests on this commit
+      id: tests
       if: contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'), steps.metadata.outputs.update-type)
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -31,7 +32,7 @@ jobs:
         set -euo pipefail
 
         for attempt in $(seq 1 120); do
-          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs" \
+          runs=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs" \
             -f event=pull_request \
             -f branch="$HEAD_REF" \
             -F per_page=100)
@@ -51,6 +52,15 @@ jobs:
                 echo "::error::Test workflow completed with conclusion: $conclusion"
                 exit 1
               fi
+              run_id=$(jq -r '.id' <<< "$run")
+              artifact_dir="$RUNNER_TEMP/tested-revisions-$run_id"
+              gh run download "$run_id" --repo "$GITHUB_REPOSITORY" \
+                --name tested-revisions --dir "$artifact_dir"
+              base_sha=$(jq -er --arg pr "$PR_NUMBER" --arg head "$HEAD_SHA" '
+                select(.pr == $pr and .head == $head)
+                | .base | select(type == "string" and test("^[0-9a-f]{40}$"))
+              ' "$artifact_dir/tested-revisions.json")
+              echo "base_sha=$base_sha" >> "$GITHUB_OUTPUT"
               exit 0
             fi
           fi
@@ -66,13 +76,20 @@ jobs:
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        TESTED_BASE_SHA: ${{ steps.tests.outputs.base_sha }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
         PR_URL: ${{ github.event.pull_request.html_url }}
       run: |
         set -euo pipefail
-        current_head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.head.sha')
+        pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")
+        current_head=$(jq -r '.head.sha' <<< "$pr")
+        current_base=$(jq -r '.base.sha' <<< "$pr")
         if [[ "$current_head" != "$HEAD_SHA" ]]; then
           echo "::error::Pull request head changed while tests were running"
+          exit 1
+        fi
+        if [[ "$current_base" != "$TESTED_BASE_SHA" ]]; then
+          echo "::error::Pull request base changed since the successful test run"
           exit 1
         fi
         gh pr merge "$PR_URL" --squash --match-head-commit "$HEAD_SHA"

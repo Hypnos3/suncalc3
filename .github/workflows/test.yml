@@ -29,3 +29,21 @@ jobs:
 
     - name: Run tests and check coverage
       run: npm run coverage
+
+    - name: Record tested pull request revisions
+      if: github.event_name == 'pull_request' && matrix.node-version == 22
+      env:
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      run: |
+        jq -n --arg pr "$PR_NUMBER" --arg head "$HEAD_SHA" --arg base "$BASE_SHA" \
+          '{pr: $pr, head: $head, base: $base}' > "$RUNNER_TEMP/tested-revisions.json"
+
+    - name: Upload tested pull request revisions
+      if: github.event_name == 'pull_request' && matrix.node-version == 22
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: tested-revisions
+        path: ${{ runner.temp }}/tested-revisions.json
+        if-no-files-found: error
