@@ -1,25 +1,78 @@
 name: Dependabot auto-merge
 
-on: pull_request
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: write
   pull-requests: write
+  actions: read
 
 jobs:
   auto-merge:
     runs-on: ubuntu-latest
-    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && !github.event.pull_request.draft
     steps:
     - name: Fetch Dependabot metadata
       id: metadata
-      uses: dependabot/fetch-metadata@v3
+      uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3
       with:
         github-token: ${{ secrets.GITHUB_TOKEN }}
 
-    - name: Enable auto-merge for non-major updates
-      if: steps.metadata.outputs.update-type != 'version-update:semver-major'
-      run: gh pr merge --auto --squash "$PR_URL"
+    - name: Wait for tests on this commit
+      if: contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'), steps.metadata.outputs.update-type)
       env:
-        PR_URL: ${{ github.event.pull_request.html_url }}
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+      run: |
+        set -euo pipefail
+
+        for attempt in $(seq 1 120); do
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs" \
+            -f event=pull_request \
+            -f branch="$HEAD_REF" \
+            -F per_page=100)
+          run=$(jq -c --arg sha "$HEAD_SHA" --arg pr "$PR_NUMBER" '
+            [.workflow_runs[]
+              | select(.head_sha == $sha or any(.pull_requests[]?;
+                  (.number | tostring) == $pr and .head.sha == $sha))]
+            | sort_by(.created_at)
+            | last // empty
+          ' <<< "$runs")
+
+          if [[ -n "$run" ]]; then
+            status=$(jq -r '.status' <<< "$run")
+            if [[ "$status" == completed ]]; then
+              conclusion=$(jq -r '.conclusion' <<< "$run")
+              if [[ "$conclusion" != success ]]; then
+                echo "::error::Test workflow completed with conclusion: $conclusion"
+                exit 1
+              fi
+              exit 0
+            fi
+          fi
+
+          sleep 5
+        done
+
+        echo "::error::Timed out waiting for the Test workflow on $HEAD_SHA"
+        exit 1
+
+    - name: Merge the tested commit
+      if: contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'), steps.metadata.outputs.update-type)
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        PR_URL: ${{ github.event.pull_request.html_url }}
+      run: |
+        set -euo pipefail
+        current_head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.head.sha')
+        if [[ "$current_head" != "$HEAD_SHA" ]]; then
+          echo "::error::Pull request head changed while tests were running"
+          exit 1
+        fi
+        gh pr merge "$PR_URL" --squash --match-head-commit "$HEAD_SHA"

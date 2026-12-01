@@ -48,10 +48,10 @@ SunCalc3 is not a drop-in replacement for the original SunCalc API. The main dif
 
 | Original SunCalc | SunCalc3 |
 | --- | --- |
-| `SunCalc.getTimes(date, lat, lng, height, utcOffset)` | `SunCalc.getSunTimes(date, lat, lng, height, addDeprecated, inUTC)` |
+| `SunCalc.getTimes(date, lat, lng, height)` | `SunCalc.getSunTimes(date, lat, lng, height, addDeprecated, inUTC)` |
 | `sunrise`, `sunset`, `dawn`, `dusk`, `night`, `nightEnd`, `goldenHour`, `goldenHourEnd` | `sunriseStart`, `sunsetEnd`, `civilDawn`, `civilDusk`, `astronomicalDusk`, `astronomicalDawn`, `goldenHourDuskStart`, `goldenHourDawnEnd` |
 | Sunlight-time properties are `Date` values, or `null` when an event does not occur | Sunlight-time properties are objects with a `value` and a `valid` flag |
-| Sun position angles are in degrees; azimuth is measured clockwise from north | `azimuth` and `altitude` are in radians; azimuth is measured from south to west |
+| `azimuth` and `altitude` are in radians; azimuth is measured from south to west | `azimuth` and `altitude` are in radians; azimuth is measured from south to west |
 
 Legacy time names are omitted by default. Pass `true` as the fifth argument to
 `getSunTimes` (`addDeprecated`) to include the deprecated names for compatibility.
